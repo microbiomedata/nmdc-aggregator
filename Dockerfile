@@ -1,13 +1,18 @@
-FROM python:3.9
+FROM python:3.12-slim
+COPY --from=ghcr.io/astral-sh/uv:0.13.14 /uv /uvx /bin/
 
-ADD requirements.txt /tmp/requirements.txt
+WORKDIR /app
 
-RUN pip install -r /tmp/requirements.txt
+# Install dependencies first for layer caching
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
 
 
 ADD . /src
 
 WORKDIR /src
+
+ENV PATH="/app/.venv/bin:$PATH"
 
 # Make the entrypoint script executable so it can be run as a program.
 RUN chmod +x ./agg.sh
