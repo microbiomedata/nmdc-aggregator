@@ -12,6 +12,8 @@ ADD . /src
 
 WORKDIR /src
 
+ENV PATH="/app/.venv/bin:$PATH"
+
 # Make the entrypoint script executable so it can be run as a program.
 RUN chmod +x ./agg.sh
 
