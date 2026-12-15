@@ -230,17 +230,23 @@ class Aggregator(ABC):
         return act_col
 
     @staticmethod
-    def get_path_to_failed_batches_file() -> str:
+    def get_path_to_failed_batches_file(fallback_dir: str = "/tmp") -> str:
         """Return the path to the file into which we can write failed submission batches.
 
-        If the `LOG_FILE` environment variable contains a path to a directory, we'll use that as
-        the file's parent directory. Otherwise, we'll use `/tmp` as the file's parent directory.
+        If the `LOG_FILE` environment variable contains a path to a file, we'll use its parent
+        directory as the parent directory of the failed batches file. Otherwise, we'll use the
+        directory whose path was passed in as the parent directory of the failed batches file.
         """
-        log_file = os.getenv("LOG_FILE")
-        log_dir = os.path.dirname(log_file) if log_file else ""
-        if not log_dir:
-            log_dir = "/tmp"
-        return os.path.join(log_dir, "failed_submission_batches.txt")
+
+        # If the `LOG_FILE` environment variable contains a path to a file, use its parent directory
+        # as the parent directory of the failed batches file. Otherwise, use the fallback.
+        path_to_dir = fallback_dir
+        path_to_log_file = os.getenv("LOG_FILE")
+        if isinstance(path_to_log_file, str) and len(path_to_log_file.strip()) > 0:
+            path_to_dir = os.path.dirname(path_to_log_file)
+        path_to_file = os.path.join(path_to_dir, "failed_submission_batches.txt")
+
+        return path_to_file
 
     def submit_json_records(self, json_records, size_limit:int=25):
         """Function to submit records to the database using the post /metadata/json:submit endpoint
