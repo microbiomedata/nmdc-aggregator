@@ -236,6 +236,36 @@ class Aggregator(ABC):
         If the `LOG_FILE` environment variable contains a path to a file, we'll use its parent
         directory as the parent directory of the failed batches file. Otherwise, we'll use the
         directory whose path was passed in as the parent directory of the failed batches file.
+
+        You can run the following doctests via: $ uv run python -m doctest -v aggregator.py
+
+        Environment variable empty:
+        >>> orig_log_file = os.environ.pop("LOG_FILE", None)
+        >>> Aggregator.get_path_to_failed_batches_file()
+        '/tmp/failed_submission_batches.txt'
+        >>> Aggregator.get_path_to_failed_batches_file(fallback_dir="/potato")
+        '/potato/failed_submission_batches.txt'
+
+        Environment variable empty-ish:
+        >>> os.environ["LOG_FILE"] = "   "
+        >>> Aggregator.get_path_to_failed_batches_file()
+        '/tmp/failed_submission_batches.txt'
+
+        Environment variable normal:
+        >>> os.environ["LOG_FILE"] = "/foo/bar/agg.log"
+        >>> Aggregator.get_path_to_failed_batches_file()
+        '/foo/bar/failed_submission_batches.txt'
+
+        Environment variable bare file:
+        >>> os.environ["LOG_FILE"] = "agg.log"
+        >>> Aggregator.get_path_to_failed_batches_file()
+        'failed_submission_batches.txt'
+
+        Restore environment variable to its initial state.
+        >>> if orig_log_file is None:
+        ...     _ = os.environ.pop("LOG_FILE", None)
+        ... else:
+        ...     os.environ["LOG_FILE"] = orig_log_file
         """
 
         # If the `LOG_FILE` environment variable contains a path to a file, use its parent directory
@@ -243,7 +273,7 @@ class Aggregator(ABC):
         path_to_dir = fallback_dir
         path_to_log_file = os.getenv("LOG_FILE")
         if isinstance(path_to_log_file, str) and len(path_to_log_file.strip()) > 0:
-            path_to_dir = os.path.dirname(path_to_log_file)
+            path_to_dir = os.path.dirname(path_to_log_file.strip())
         path_to_file = os.path.join(path_to_dir, "failed_submission_batches.txt")
 
         return path_to_file
