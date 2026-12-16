@@ -229,6 +229,55 @@ class Aggregator(ABC):
         )
         return act_col
 
+    @staticmethod
+    def get_path_to_failed_batches_file(fallback_dir: str = "/tmp") -> str:
+        """Return the path to the file into which we can write failed submission batches.
+
+        If the `LOG_FILE` environment variable contains a path to a file, we'll use its parent
+        directory as the parent directory of the failed batches file. Otherwise, we'll use the
+        directory whose path was passed in as the parent directory of the failed batches file.
+
+        You can run the following doctests via: $ uv run python -m doctest -v aggregator.py
+
+        Environment variable empty:
+        >>> orig_log_file = os.environ.pop("LOG_FILE", None)
+        >>> Aggregator.get_path_to_failed_batches_file()
+        '/tmp/failed_submission_batches.txt'
+        >>> Aggregator.get_path_to_failed_batches_file(fallback_dir="/potato")
+        '/potato/failed_submission_batches.txt'
+
+        Environment variable empty-ish:
+        >>> os.environ["LOG_FILE"] = "   "
+        >>> Aggregator.get_path_to_failed_batches_file()
+        '/tmp/failed_submission_batches.txt'
+
+        Environment variable normal:
+        >>> os.environ["LOG_FILE"] = "/foo/bar/agg.log"
+        >>> Aggregator.get_path_to_failed_batches_file()
+        '/foo/bar/failed_submission_batches.txt'
+
+        Environment variable bare file:
+        >>> os.environ["LOG_FILE"] = "agg.log"
+        >>> Aggregator.get_path_to_failed_batches_file()
+        'failed_submission_batches.txt'
+
+        Restore environment variable to its initial state.
+        >>> if orig_log_file is None:
+        ...     _ = os.environ.pop("LOG_FILE", None)
+        ... else:
+        ...     os.environ["LOG_FILE"] = orig_log_file
+        """
+
+        # If the `LOG_FILE` environment variable contains a path to a file, use its parent directory
+        # as the parent directory of the failed batches file. Otherwise, use the fallback.
+        path_to_dir = fallback_dir
+        path_to_log_file = os.getenv("LOG_FILE")
+        if isinstance(path_to_log_file, str) and len(path_to_log_file.strip()) > 0:
+            path_to_dir = os.path.dirname(path_to_log_file.strip())
+        path_to_file = os.path.join(path_to_dir, "failed_submission_batches.txt")
+
+        return path_to_file
+
     def submit_json_records(self, json_records, size_limit:int=25):
         """Function to submit records to the database using the post /metadata/json:submit endpoint
 
@@ -264,15 +313,21 @@ class Aggregator(ABC):
             "Authorization": f"Bearer {self.nmdc_api_token}",
             "Content-Type": "application/json",
         }
-        
+
+        # Get the path to the file into which we'll write the failed batches.
+        path_to_failed_batches_file = self.get_path_to_failed_batches_file()
+
         for batch in record_batch:
             response = requests.post(url, headers=headers, json=batch)
             if response.status_code != 200:
                 logger.error(f"Error submitting batch: {response.status_code}, {response.text}")
-                logger.error(f"Saving failed batch to `failed_submission_batches.txt`: {batch}")
-                with open("failed_submission_batches.txt", "a") as f:
-                    f.write(f"Called from subclass: {self.__class__.__name__}\n")
-                    f.write(f"{datetime.now().isoformat()} - {json.dumps(batch)}\n")
+                logger.error(f"Saving failed batch to `{path_to_failed_batches_file}`: {batch}")
+                try:
+                    with open(path_to_failed_batches_file, "a") as f:
+                        f.write(f"Called from subclass: {self.__class__.__name__}\n")
+                        f.write(f"{datetime.now().isoformat()} - {json.dumps(batch)}\n")
+                except OSError as ex:
+                    logger.error(f"Failed to write failed batch to `{path_to_failed_batches_file}`: {ex}")
 
         return response.status_code
 
